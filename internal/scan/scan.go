@@ -85,7 +85,7 @@ type PassthroughFile struct {
 // output) are never entered. Below the content directory, names that start
 // with "." or "_" are skipped; a file that a passthrough pattern matches is
 // passed through wherever it is, even there and outside the content
-// directory. Symbolic links are not followed: a link that would be used is
+// directory, unless it is a Sass file while Sass is on. Symbolic links are not followed: a link that would be used is
 // an error. A pattern that matches no file is an error, and so are two
 // sources that write the same output file.
 func Scan(projectDir string, cfg config.Config) (Result, error) {
@@ -345,11 +345,22 @@ func (w *walker) isSourceExtension(name string) bool {
 	extension := strings.ToLower(path.Ext(name))
 	return slices.Contains(htmlExtensions, extension) ||
 		w.markdown && slices.Contains(markdownExtensions, extension) ||
-		w.sass && slices.Contains(sassExtensions, extension)
+		w.isSassFile(name)
 }
 
-// passesThrough reports whether a pattern matches the file at levels, and
-// marks every pattern that does.
+// isSassFile reports whether a file with this name is a Sass file while Sass
+// is on.
+func (w *walker) isSassFile(name string) bool {
+	return w.sass && slices.Contains(sassExtensions, strings.ToLower(path.Ext(name)))
+}
+
+// passesThrough reports whether the file at levels is copied to the output:
+// a pattern matches it and it is not a Sass file while Sass is on. A raw
+// stylesheet is never useful on a published site, so Sass files are left to
+// the other rules, which compile an entry point and ignore the rest; this
+// lets a pattern such as "assets/" hold stylesheets next to fonts and
+// scripts. Every pattern that matches is marked, Sass files included, so a
+// pattern that covers only stylesheets is not reported as matching no file.
 func (w *walker) passesThrough(levels []string) bool {
 	var matched bool
 	for _, use := range w.patterns {
@@ -358,7 +369,7 @@ func (w *walker) passesThrough(levels []string) bool {
 			matched = true
 		}
 	}
-	return matched
+	return matched && !w.isSassFile(levels[len(levels)-1])
 }
 
 func (w *walker) mayPassThroughBelow(dirLevels []string) bool {
